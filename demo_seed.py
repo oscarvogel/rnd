@@ -31,6 +31,14 @@ def prepare_demo_database() -> None:
     from modelos.Tablas import TipoDeMovil, UnidadNegocio, Monedas
     from modelos.Empleados import ConceptoLiquidacion, Empleado
     from modelos.Equipos import ChoferEquipo, Equipos, Vencimientos
+    from modelos.Services import (
+        ConfiguracionService,
+        PlantillaService,
+        RepuestoFrecuente,
+        ServiceEquipo,
+        asegurar_plantillas_service,
+        asegurar_repuestos_frecuentes,
+    )
     from modelos.HojaRuta import HojaDeRuta
     from modelos.Pallet import Pallet, PalletDetalle
     from modelos.EstadoHojaRuta import EstadoHojaRuta
@@ -60,12 +68,18 @@ def prepare_demo_database() -> None:
         Equipos,
         ChoferEquipo,
         Vencimientos,
+        ConfiguracionService,
+        PlantillaService,
+        RepuestoFrecuente,
+        ServiceEquipo,
         HojaDeRuta,
         EstadoHojaRuta,
         Pallet,
         PalletDetalle,
     ]
     db.create_tables(tables, safe=True)
+    asegurar_plantillas_service()
+    asegurar_repuestos_frecuentes()
 
     _asegurar_lugares_entrega_multi_direccion(db)
     _asegurar_columna_metodo_importacion(db)

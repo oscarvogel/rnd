@@ -20,6 +20,14 @@ from playhouse.migrate import (
 from modelos.Clientes import Localidades
 from modelos.Documentos import asegurar_esquema_documentos
 from modelos.Proveedores import ProcesoLista, Proveedor
+from modelos.Services import (
+    ConfiguracionService,
+    PlantillaService,
+    RepuestoFrecuente,
+    ServiceEquipo,
+    asegurar_plantillas_service,
+    asegurar_repuestos_frecuentes,
+)
 from pyqt5libs.pyqt5libs.utiles import LeerIni
 from utiles.menu_operativo import asegurar_menu_operativo
 
@@ -142,6 +150,7 @@ class MigracionBaseDatos:
 
         fase("columnas_cliente", lambda: self._fase_columnas_cliente(migrator))
         fase("tablas_base", self._fase_tablas_base)
+        fase("services_camiones", self._fase_services)
         fase("indices_lugares", self._quitar_unicidad_nombre_lugar_entrega)
         fase("lugar_entrega_hr", lambda: self._fase_lugar_entrega_hr(migrator))
         fase("columnas_pallet", lambda: self._fase_columnas_pallet(migrator))
@@ -220,6 +229,52 @@ class MigracionBaseDatos:
             db.create_tables(faltantes, safe=True)
         except peewee.OperationalError:
             logging.debug("Tablas base ya existían al crearlas", exc_info=True)
+        self._cache_tablas = None
+
+    def _fase_services(self):
+        """Crea las tablas de control de services de camiones.
+
+        Se crean por separado y con ``safe=True`` para que un error de FKs en
+        una no impida crear la otra. Si el equipo o el proveedor todavía no
+        existen en la base, queda el log con la tabla que falló.
+        """
+        modelos = [
+            (PlantillaService, "PlantillaService"),
+            (RepuestoFrecuente, "RepuestoFrecuente"),
+            (ConfiguracionService, "ConfiguracionService"),
+            (ServiceEquipo, "ServiceEquipo"),
+        ]
+        existentes = self._tablas()
+        faltantes = [
+            (modelo, nombre) for modelo, nombre in modelos
+            if existentes is None
+            or str(modelo._meta.table_name) not in existentes
+        ]
+        if not faltantes:
+            logging.debug(
+                "Tablas de services de camiones ya existen, se omite CREATE")
+            return
+
+        for modelo, nombre in faltantes:
+            try:
+                db.create_tables([modelo], safe=True)
+            except peewee.OperationalError:
+                logging.exception(
+                    "No se pudo crear la tabla %s de services de camiones",
+                    nombre)
+                continue
+            sembrar = None
+            if modelo is PlantillaService:
+                sembrar = asegurar_plantillas_service
+            elif modelo is RepuestoFrecuente:
+                sembrar = asegurar_repuestos_frecuentes
+            if sembrar is not None:
+                try:
+                    sembrar()
+                except Exception:
+                    logging.exception(
+                        "No se pudieron cargar los datos iniciales de "
+                        "services")
         self._cache_tablas = None
 
     def _fase_lugar_entrega_hr(self, migrator):
